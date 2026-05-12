@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dynasty Ceramic — ระบบติดตามไซต์งาน</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Kanit:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --gold:#c49a2a;--gold-light:#e8c060;--gold-dark:#8a6a10;
+  --bg:#f5f6fa;--white:#fff;--text:#1c2333;--sub:#64748b;--border:#e2e8f0;
+  --sw:210px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden}
+
+/* SIDEBAR */
+.sb{width:var(--sw);background:var(--text);display:flex;flex-direction:column;flex-shrink:0}
+.sb-brand{padding:16px 14px 12px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:10px}
+.sb-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--gold),var(--gold-dark));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.sb-name{font-family:'Kanit',sans-serif;font-size:13px;font-weight:600;color:var(--gold-light)}
+.sb-sub{font-size:10px;color:rgba(255,255,255,.35)}
+.sb-nav{flex:1;padding:10px 8px;display:flex;flex-direction:column;gap:3px}
+.sbi{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:7px;cursor:pointer;color:rgba(255,255,255,.5);font-size:12px;font-weight:500;border:none;background:none;width:100%;text-align:left;font-family:'Sarabun',sans-serif;transition:all .2s}
+.sbi:hover{background:rgba(255,255,255,.07);color:rgba(255,255,255,.85)}
+.sbi.on{background:rgba(196,154,42,.2);color:var(--gold-light);border-left:3px solid var(--gold)}
+.sbi .ic{font-size:15px;width:18px;text-align:center}
+.sb-foot{padding:10px 12px;border-top:1px solid rgba(255,255,255,.08);font-size:11px}
+.sb-row{display:flex;justify-content:space-between;padding:3px 0;color:rgba(255,255,255,.35)}
+.sb-val{font-weight:700;color:var(--gold-light)}
+.sync-status{font-size:10px;text-align:center;padding:6px;color:rgba(255,255,255,.3);border-top:1px solid rgba(255,255,255,.06);margin-top:4px}
+
+/* MAIN */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{background:var(--white);border-bottom:1px solid var(--border);padding:10px 18px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.tp-title{font-family:'Kanit',sans-serif;font-size:16px;font-weight:600}
+.tp-sub{font-size:11px;color:var(--sub)}
+.tp-right{display:flex;gap:8px;align-items:center}
+.badge-gold{padding:3px 10px;border-radius:14px;font-size:11px;font-weight:600;background:rgba(196,154,42,.12);color:var(--gold-dark);border:1px solid rgba(196,154,42,.25)}
+.btn-sync{padding:5px 12px;background:var(--gold);color:#fff;border:none;border-radius:7px;font-family:'Sarabun',sans-serif;font-size:11px;font-weight:600;cursor:pointer}
+.btn-sync:hover{background:var(--gold-dark)}
+
+/* PAGES */
+.content{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.page{display:none;flex:1;overflow:hidden;flex-direction:column}
+.page.on{display:flex}
+
+/* FILTER BAR */
+.fbar{background:var(--white);border-bottom:1px solid var(--border);padding:7px 14px;display:flex;gap:5px;flex-shrink:0;overflow-x:auto;align-items:center}
+.fb{padding:4px 11px;border-radius:14px;border:1px solid var(--border);background:#f8fafc;color:var(--sub);font-family:'Sarabun',sans-serif;font-size:11px;cursor:pointer;white-space:nowrap;transition:all .2s}
+.fb.on{background:var(--gold);color:#fff;border-color:var(--gold);font-weight:600}
+.fb:hover:not(.on){border-color:var(--gold);color:var(--gold-dark)}
+.fsep{width:1px;background:var(--border);height:18px;flex-shrink:0}
+.srch{padding:5px 10px;border:1px solid var(--border);border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;color:var(--text);outline:none;min-width:160px}
+.srch:focus{border-color:var(--gold)}
+
+/* STATUS */
+.chip{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700}
+.chip-normal   {background:#dcfce7;color:#15803d}
+.chip-overdue  {background:#fef9c3;color:#a16207}
+.chip-no_answer{background:#ffedd5;color:#c2410c}
+.chip-no_contact{background:#fee2e2;color:#b91c1c}
+.chip-urgent   {background:#dbeafe;color:#1d4ed8}
+.chip-closed   {background:#f1f5f9;color:#475569}
+
+/* SHARED FORM */
+.finp,.fsel,.ftxt{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;color:var(--text);background:#fff;outline:none;transition:border .2s}
+.finp:focus,.fsel:focus,.ftxt:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(196,154,42,.1)}
+.fsel{height:34px}.ftxt{height:68px;resize:vertical}
+.flbl{font-size:11px;font-weight:600;color:#374151;margin-bottom:4px;display:block}
+.frow{display:flex;gap:10px;margin-bottom:11px}
+.fgroup{flex:1}
+.btn-gold{padding:8px 16px;background:var(--gold);color:#fff;border:none;border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;font-weight:600;cursor:pointer}
+.btn-gold:hover{background:var(--gold-dark)}
+.btn-out{padding:7px 14px;background:#fff;color:var(--gold-dark);border:1px solid var(--gold);border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;font-weight:600;cursor:pointer}
+
+/* CARDS */
+.irow{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:12px}
+.irow:last-of-type{border:none}
+.ilbl{color:var(--sub)}.ival{font-weight:600;text-align:right}
+.hist-ttl{font-size:10px;color:var(--sub);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin:10px 0 5px}
+.hitem{padding:6px 9px;background:#f8fafc;border-radius:5px;margin-bottom:4px;font-size:11px;border-left:3px solid var(--border);line-height:1.5}
+.hdate{color:var(--sub);font-size:10px;margin-top:1px}
+
+/* ── MAP ── */
+#leaflet-map{flex:1}
+.map-wrap{flex:1;position:relative;display:flex;flex-direction:column;overflow:hidden}
+.mpanel{position:absolute;right:0;top:0;height:100%;width:290px;background:var(--white);border-left:1px solid var(--border);box-shadow:-3px 0 12px rgba(0,0,0,.08);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .3s;z-index:500}
+.mpanel.open{transform:translateX(0)}
+.mph{padding:11px 13px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:#fafbfc;flex-shrink:0}
+.mph-title{font-size:13px;font-weight:700}
+.xbtn{background:none;border:none;color:var(--sub);font-size:15px;cursor:pointer;padding:2px 5px;border-radius:4px}
+.xbtn:hover{background:var(--border)}
+.mpb{padding:13px;overflow-y:auto;flex:1;font-size:13px}
+.mpf{padding:9px 13px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:5px;flex-shrink:0}
+.hint-box{position:absolute;bottom:12px;right:12px;z-index:300;background:rgba(255,255,255,.96);border:1px solid var(--border);border-radius:9px;padding:8px 12px;font-size:11px;color:var(--sub);line-height:1.7;box-shadow:0 2px 8px rgba(0,0,0,.07)}
+.hint-box strong{color:var(--gold-dark)}
+.sm{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.8);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .15s}
+.sm:hover{transform:scale(1.25)}
+.leaflet-popup-content-wrapper{background:#fff;border:1px solid var(--border);border-radius:9px;box-shadow:0 3px 14px rgba(0,0,0,.1)}
+.leaflet-popup-tip{background:#fff}
+.leaflet-popup-content{margin:11px 13px;font-family:'Sarabun',sans-serif;font-size:13px;min-width:165px}
+.pp-name{font-weight:700;font-size:14px;margin-bottom:2px}
+.pp-stat{font-size:11px;font-weight:600;margin-bottom:4px}
+.pp-det{font-size:11px;color:var(--sub);margin-bottom:8px;line-height:1.5}
+.pp-btn{padding:6px 11px;background:var(--gold);color:#fff;border:none;border-radius:5px;font-family:'Sarabun',sans-serif;font-size:12px;font-weight:700;cursor:pointer;width:100%}
+
+/* ── ADD ── */
+#page-add .inner{display:flex;flex:1;overflow:hidden}
+.add-left{width:300px;border-right:1px solid var(--border);background:var(--white);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+.panel-head{padding:12px 14px;border-bottom:1px solid var(--border);background:#fafbfc;flex-shrink:0}
+.panel-head h3{font-size:13px;font-weight:700;margin-bottom:1px}
+.panel-head p{font-size:11px;color:var(--sub)}
+.panel-list{flex:1;overflow-y:auto;padding:8px}
+.rc{padding:9px 11px;border:1px solid var(--border);border-radius:7px;margin-bottom:6px;background:#fff;cursor:pointer;transition:all .2s}
+.rc:hover{border-color:var(--gold)}
+.rc-name{font-size:12px;font-weight:600;margin-bottom:1px}
+.rc-meta{font-size:11px;color:var(--sub);margin-bottom:4px}
+.rc-row{display:flex;justify-content:space-between;align-items:center}
+.rc-date{font-size:10px;color:var(--sub)}
+.add-right{flex:1;overflow-y:auto;padding:16px;background:var(--bg)}
+.form-card{background:var(--white);border-radius:11px;border:1px solid var(--border);padding:18px;max-width:520px;margin:0 auto}
+.fc-title{font-family:'Kanit',sans-serif;font-size:14px;font-weight:600;margin-bottom:2px}
+.fc-sub{font-size:11px;color:var(--sub);margin-bottom:14px}
+.success{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:7px;padding:9px 13px;color:#065f46;font-size:12px;font-weight:600;margin-bottom:11px;display:none}
+
+/* ── EDIT ── */
+#page-edit .inner{display:flex;flex:1;overflow:hidden}
+.edit-left{width:300px;border-right:1px solid var(--border);background:var(--white);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+.edit-right{flex:1;overflow-y:auto;padding:16px;background:var(--bg)}
+.edit-form{background:var(--white);border-radius:11px;border:1px solid var(--border);padding:18px;max-width:520px;margin:0 auto}
+.ef-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.ef-title{font-family:'Kanit',sans-serif;font-size:14px;font-weight:600}
+.ec{padding:9px 11px;border:1px solid var(--border);border-radius:7px;margin-bottom:6px;background:#fff;cursor:pointer;transition:all .2s}
+.ec:hover{border-color:var(--gold)}
+.ec.sel{border-color:var(--gold);background:rgba(196,154,42,.03)}
+.no-sel{display:flex;align-items:center;justify-content:center;height:100%;color:var(--sub);font-size:13px;flex-direction:column;gap:8px}
+.no-sel-ic{font-size:36px;opacity:.25}
+.save-bar{padding:11px 16px;background:var(--white);border-top:1px solid var(--border);display:flex;gap:7px;justify-content:flex-end}
+
+/* ── OVERVIEW ── */
+#page-overview .inner{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.ov-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;padding:12px 14px;flex-shrink:0}
+.ovc{background:var(--white);border-radius:9px;border:1px solid var(--border);padding:12px;text-align:center}
+.ovc-num{font-size:24px;font-weight:700;font-family:'Kanit',sans-serif;line-height:1.1}
+.ovc-lbl{font-size:10px;color:var(--sub);margin-top:2px}
+.table-wrap{flex:1;overflow:auto;padding:0 14px 14px}
+table{width:100%;border-collapse:collapse;background:var(--white);border-radius:9px;overflow:hidden;border:1px solid var(--border);font-size:12px}
+thead{background:#fafbfc;position:sticky;top:0;z-index:10}
+th{padding:9px 11px;text-align:left;font-size:11px;font-weight:700;color:var(--sub);border-bottom:1px solid var(--border);cursor:pointer;white-space:nowrap}
+th:hover{background:#f1f5f9}
+td{padding:8px 11px;border-bottom:1px solid #f8fafc;vertical-align:middle}
+tr:hover td{background:#fafbfc}
+tr:last-child td{border-bottom:none}
+.sz-xs{background:#f3e8ff;color:#7e22ce;padding:1px 7px;border-radius:7px;font-size:10px;font-weight:600}
+.sz-sm{background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:7px;font-size:10px;font-weight:600}
+.sz-lg{background:#fef3c7;color:#a16207;padding:1px 7px;border-radius:7px;font-size:10px;font-weight:600}
+
+/* MODAL */
+.moverlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:3000;display:none;align-items:center;justify-content:center}
+.moverlay.open{display:flex}
+.modal{background:var(--white);border-radius:12px;padding:18px;width:90%;max-width:320px;box-shadow:0 8px 28px rgba(0,0,0,.15)}
+.modal h3{font-size:14px;font-weight:700;margin-bottom:3px}
+.modal-sub{font-size:11px;color:var(--sub);margin-bottom:14px}
+.mflbl{font-size:11px;font-weight:600;color:#374151;margin-bottom:4px;display:block}
+.mfsel,.mftxt{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;margin-bottom:10px;color:var(--text);outline:none}
+.mftxt{height:66px;resize:none}
+.mbtns{display:flex;gap:7px}
+.mok{flex:1;padding:9px;background:var(--gold);color:#fff;border:none;border-radius:7px;font-family:'Sarabun',sans-serif;font-size:13px;font-weight:700;cursor:pointer}
+.mcancel{flex:1;padding:9px;background:#f1f5f9;color:var(--sub);border:none;border-radius:7px;font-family:'Sarabun',sans-serif;font-size:13px;cursor:pointer}
+
+/* LOADING */
+.loading{position:fixed;inset:0;background:rgba(255,255,255,.85);z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-size:13px;color:var(--sub)}
+.spinner{width:32px;height:32px;border:3px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div class="loading" id="loading"><div class="spinner"></div>กำลังโหลดข้อมูล...</div>
+
+<!-- SIDEBAR -->
+<div class="sb">
+  <div class="sb-brand">
+    <div class="sb-icon">🏺</div>
+    <div><div class="sb-name">Dynasty Ceramic</div><div class="sb-sub">สาขาทับสะแก</div></div>
+  </div>
+  <nav class="sb-nav">
+    <button class="sbi on" onclick="goto('map',this)"><span class="ic">🗺️</span>แผนที่ไซต์งาน</button>
+    <button class="sbi" onclick="goto('add',this)"><span class="ic">➕</span>เพิ่มไซต์ใหม่</button>
+    <button class="sbi" onclick="goto('edit',this)"><span class="ic">✏️</span>แก้ไขข้อมูลไซต์</button>
+    <button class="sbi" onclick="goto('overview',this)"><span class="ic">📊</span>ภาพรวมไซต์</button>
+  </nav>
+  <div class="sb-foot">
+    <div class="sb-row"><span>ทั้งหมด</span><span class="sb-val" id="sb-t">-</span></div>
+    <div class="sb-row"><span>🔵 ใกล้ใช้</span><span class="sb-val" id="sb-u">-</span></div>
+    <div class="sb-row"><span>🟡 ค้าง</span><span class="sb-val" id="sb-o">-</span></div>
+    <div class="sb-row"><span>🔴 ติดไม่ได้</span><span class="sb-val" id="sb-n">-</span></div>
+    <div class="sync-status" id="syncStatus">⏳ กำลังโหลด...</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="tp-title" id="topTitle">🗺️ แผนที่ไซต์งาน</div>
+      <div class="tp-sub" id="topSub">อ.ทับสะแก · อ.บางสะพาน · อ.บางสะพานน้อย</div>
+    </div>
+    <div class="tp-right">
+      <div class="badge-gold" id="topDate"></div>
+      <button class="btn-sync" onclick="loadFromSheet()">🔄 ซิงค์ข้อมูล</button>
+    </div>
+  </div>
+  <div class="content">
+
+    <!-- MAP -->
+    <div class="page on" id="page-map">
+      <div class="fbar">
+        <button class="fb on" onclick="fArea('all',this)">ทั้งหมด</button>
+        <button class="fb" onclick="fArea('ทับสะแก',this)">อ.ทับสะแก</button>
+        <button class="fb" onclick="fArea('บางสะพาน',this)">อ.บางสะพาน</button>
+        <button class="fb" onclick="fArea('บางสะพานน้อย',this)">อ.บางสะพานน้อย</button>
+        <div class="fsep"></div>
+        <button class="fb" onclick="fStat('urgent',this)">🔵 ใกล้ใช้</button>
+        <button class="fb" onclick="fStat('overdue',this)">🟡 ค้าง</button>
+        <button class="fb" onclick="fStat('no_answer',this)">🟠 โทรไม่รับ</button>
+        <button class="fb" onclick="fStat('no_contact',this)">🔴 ติดต่อไม่ได้</button>
+      </div>
+      <div class="map-wrap">
+        <div id="leaflet-map"></div>
+        <div class="hint-box" id="mapHint"><strong>วิธีใช้</strong><br>👆 กดจุดสีบนแผนที่<br>📋 กด "ดูรายละเอียด"</div>
+        <div class="mpanel" id="mpanel">
+          <div class="mph"><div class="mph-title" id="mp-title">ข้อมูลไซต์</div><button class="xbtn" onclick="closeMp()">✕</button></div>
+          <div class="mpb" id="mp-body"></div>
+          <div class="mpf">
+            <button class="btn-gold" onclick="openLog()">📝 บันทึกการเยี่ยมวันนี้</button>
+            <button style="padding:8px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;cursor:pointer;font-weight:600" onclick="goNav()">🗺️ นำทางไปไซต์นี้</button>
+            <button style="padding:8px;background:#f8fafc;color:var(--sub);border:1px solid var(--border);border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;cursor:pointer" onclick="closeMp()">ปิด</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADD -->
+    <div class="page" id="page-add">
+      <div class="fbar">
+        <span style="font-size:11px;color:var(--sub);font-weight:600">บันทึกล่าสุด:</span>
+        <button class="fb on" onclick="fRecent('all',this)">ทั้งหมด</button>
+        <button class="fb" onclick="fRecent('today',this)">วันนี้</button>
+        <button class="fb" onclick="fRecent('week',this)">สัปดาห์นี้</button>
+        <button class="fb" onclick="fRecent('month',this)">เดือนนี้</button>
+      </div>
+      <div class="inner">
+        <div class="add-left">
+          <div class="panel-head"><h3>📋 บันทึกล่าสุด</h3><p>เรียงตามวันที่เพิ่มล่าสุด</p></div>
+          <div class="panel-list" id="recentList"></div>
+        </div>
+        <div class="add-right">
+          <div class="form-card">
+            <div class="fc-title">➕ เพิ่มไซต์งานใหม่</div>
+            <div class="fc-sub">ข้อมูลจะบันทึกลง Google Sheets ทันที</div>
+            <div class="success" id="addOk">✅ เพิ่มไซต์งานสำเร็จ บันทึกลง Sheets แล้ว!</div>
+            <div class="frow">
+              <div class="fgroup"><label class="flbl">ชื่อไซต์งาน *</label><input class="finp" id="a-name" placeholder="เช่น บ้านคุณสมชาย"/></div>
+              <div class="fgroup"><label class="flbl">เจ้าของ / ผู้ติดต่อ *</label><input class="finp" id="a-owner" placeholder="ชื่อ-นามสกุล"/></div>
+            </div>
+            <div class="frow">
+              <div class="fgroup"><label class="flbl">เบอร์โทร</label><input class="finp" id="a-tel" placeholder="08XXXXXXXX"/></div>
+              <div class="fgroup"><label class="flbl">อำเภอ *</label>
+                <select class="fsel" id="a-area"><option value="">-- เลือก --</option><option>ทับสะแก</option><option>บางสะพาน</option><option>บางสะพานน้อย</option></select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fgroup"><label class="flbl">Latitude *</label><input class="finp" id="a-lat" placeholder="11.XXXX" type="number" step="any"/></div>
+              <div class="fgroup"><label class="flbl">Longitude *</label><input class="finp" id="a-lng" placeholder="99.XXXX" type="number" step="any"/></div>
+            </div>
+            <div style="font-size:10px;color:var(--sub);margin-bottom:11px">📍 เปิด Google Maps → กดค้างที่ตำแหน่ง → คัดลอกตัวเลข</div>
+            <div class="frow">
+              <div class="fgroup"><label class="flbl">วันที่เข้าพบ *</label><input class="finp" id="a-visit" type="date"/></div>
+              <div class="fgroup"><label class="flbl">วันที่คาดว่าจะปูกระเบื้อง</label><input class="finp" id="a-tiledate" type="date"/></div>
+            </div>
+            <div class="frow">
+              <div class="fgroup"><label class="flbl">พื้นที่คาด (ตร.ม.)</label><input class="finp" id="a-est" placeholder="300" type="number"/></div>
+              <div class="fgroup"><label class="flbl">สถานะ</label>
+                <select class="fsel" id="a-status"><option value="normal">🟢 ปกติ</option><option value="urgent">🔵 ใกล้ใช้</option><option value="overdue">🟡 ค้าง</option><option value="no_contact">🔴 ติดต่อไม่ได้</option></select>
+              </div>
+            </div>
+            <div class="fgroup" style="margin-bottom:12px"><label class="flbl">หมายเหตุ</label><textarea class="ftxt" id="a-note" placeholder="รายละเอียดเพิ่มเติม..."></textarea></div>
+            <button class="btn-gold" style="width:100%;padding:10px;font-size:13px" onclick="addSite()">💾 บันทึกไซต์งานนี้</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EDIT -->
+    <div class="page" id="page-edit">
+      <div class="fbar">
+        <input class="srch" id="editSrch" placeholder="🔍 ค้นหา..." oninput="renderEditList()"/>
+        <div class="fsep"></div>
+        <button class="fb on" onclick="fEditArea('all',this)">ทั้งหมด</button>
+        <button class="fb" onclick="fEditArea('ทับสะแก',this)">อ.ทับสะแก</button>
+        <button class="fb" onclick="fEditArea('บางสะพาน',this)">อ.บางสะพาน</button>
+        <button class="fb" onclick="fEditArea('บางสะพานน้อย',this)">อ.บางสะพานน้อย</button>
+        <div class="fsep"></div>
+        <button class="fb on" onclick="fEditStat('all',this)">สถานะทั้งหมด</button>
+        <button class="fb" onclick="fEditStat('urgent',this)">🔵 ใกล้ใช้</button>
+        <button class="fb" onclick="fEditStat('overdue',this)">🟡 ค้าง</button>
+        <button class="fb" onclick="fEditStat('no_answer',this)">🟠 โทรไม่รับ</button>
+        <button class="fb" onclick="fEditStat('no_contact',this)">🔴 ติดต่อไม่ได้</button>
+        <div class="fsep"></div>
+        <button class="fb on" onclick="setEditSort('date',this)">แก้ไขล่าสุด</button>
+        <button class="fb" onclick="setEditSort('name',this)">ชื่อ</button>
+      </div>
+      <div class="inner">
+        <div class="edit-left">
+          <div class="panel-head"><h3>✏️ รายการไซต์งาน</h3><p id="editCount">-</p></div>
+          <div class="panel-list" id="editList"></div>
+        </div>
+        <div class="edit-right">
+          <div id="noSel" class="no-sel"><div class="no-sel-ic">📋</div>เลือกไซต์จากรายการซ้าย</div>
+          <div id="editFormWrap" style="display:none">
+            <div class="edit-form">
+              <div class="ef-head"><div class="ef-title" id="ef-title">แก้ไขข้อมูล</div><span class="chip" id="ef-chip"></span></div>
+              <div class="frow"><div class="fgroup"><label class="flbl">ชื่อไซต์งาน</label><input class="finp" id="e-name"/></div><div class="fgroup"><label class="flbl">เจ้าของ</label><input class="finp" id="e-owner"/></div></div>
+              <div class="frow"><div class="fgroup"><label class="flbl">เบอร์โทร</label><input class="finp" id="e-tel"/></div><div class="fgroup"><label class="flbl">อำเภอ</label><select class="fsel" id="e-area"><option>ทับสะแก</option><option>บางสะพาน</option><option>บางสะพานน้อย</option></select></div></div>
+              <div class="frow"><div class="fgroup"><label class="flbl">Latitude</label><input class="finp" id="e-lat" type="number" step="any"/></div><div class="fgroup"><label class="flbl">Longitude</label><input class="finp" id="e-lng" type="number" step="any"/></div></div>
+              <div class="frow"><div class="fgroup"><label class="flbl">วันที่เข้าพบล่าสุด</label><input class="finp" id="e-visit" type="date"/></div><div class="fgroup"><label class="flbl">วันที่คาดว่าจะปู</label><input class="finp" id="e-tiledate" type="date"/></div></div>
+              <div class="frow"><div class="fgroup"><label class="flbl">พื้นที่คาด (ตร.ม.)</label><input class="finp" id="e-est" type="number"/></div><div class="fgroup"><label class="flbl">สถานะ</label><select class="fsel" id="e-status"><option value="normal">🟢 ปกติ</option><option value="urgent">🔵 ใกล้ใช้</option><option value="overdue">🟡 ค้าง</option><option value="no_answer">🟠 โทรไม่รับ</option><option value="no_contact">🔴 ติดต่อไม่ได้</option><option value="closed">⚫ ปิดแล้ว</option></select></div></div>
+              <div class="fgroup" style="margin-bottom:12px"><label class="flbl">หมายเหตุ</label><textarea class="ftxt" id="e-note"></textarea></div>
+              <div class="hist-ttl">ประวัติการติดตาม</div>
+              <div id="e-hist"></div>
+            </div>
+            <div class="save-bar">
+              <button style="padding:7px 14px;background:#fff;color:#dc2626;border:1px solid #dc2626;border-radius:7px;font-family:'Sarabun',sans-serif;font-size:12px;font-weight:600;cursor:pointer" onclick="deleteSite()">🗑️ ลบไซต์นี้</button>
+              <button class="btn-out" onclick="cancelEdit()">ยกเลิก</button>
+              <button class="btn-gold" onclick="saveEdit()">💾 บันทึกการแก้ไข</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OVERVIEW -->
+    <div class="page" id="page-overview">
+      <div class="fbar">
+        <input class="srch" id="ovSrch" placeholder="🔍 ค้นหา..." oninput="renderOv()"/>
+        <div class="fsep"></div>
+        <button class="fb on" onclick="fOvP('all',this)">ทั้งหมด</button>
+        <button class="fb" onclick="fOvP('day',this)">รายวัน</button>
+        <button class="fb" onclick="fOvP('month',this)">รายเดือน</button>
+        <button class="fb" onclick="fOvP('year',this)">รายปี</button>
+        <div class="fsep"></div>
+        <button class="fb on" onclick="fOvA('all',this)">ทุกอำเภอ</button>
+        <button class="fb" onclick="fOvA('ทับสะแก',this)">อ.ทับสะแก</button>
+        <button class="fb" onclick="fOvA('บางสะพาน',this)">อ.บางสะพาน</button>
+        <button class="fb" onclick="fOvA('บางสะพานน้อย',this)">อ.บางสะพานน้อย</button>
+        <div class="fsep"></div>
+        <button class="fb on" onclick="fOvSz('all',this)">ทุกขนาด</button>
+        <button class="fb" onclick="fOvSz('xs',this)">&lt;100</button>
+        <button class="fb" onclick="fOvSz('sm',this)">100-300</button>
+        <button class="fb" onclick="fOvSz('lg',this)">&gt;300</button>
+      </div>
+      <div class="inner">
+        <div class="ov-cards" id="ovCards"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th onclick="sortOv('area')">อำเภอ ↕</th>
+              <th onclick="sortOv('visit')">วันที่เข้าพบ ↕</th>
+              <th onclick="sortOv('name')">ชื่อไซต์ ↕</th>
+              <th onclick="sortOv('owner')">ชื่อลูกค้า ↕</th>
+              <th onclick="sortOv('est')">ขนาด (ตร.ม.) ↕</th>
+              <th onclick="sortOv('tiledate')">วันที่ใช้งาน ↕</th>
+              <th onclick="sortOv('status')">สถานะ ↕</th>
+            </tr></thead>
+            <tbody id="ovTbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- LOG MODAL -->
+<div class="moverlay" id="logModal">
+  <div class="modal">
+    <h3>📝 บันทึกการเยี่ยม</h3>
+    <div class="modal-sub" id="logSub"></div>
+    <label class="mflbl">ผลการติดตาม</label>
+    <select class="mfsel" id="logRes">
+      <option value="visited">✅ เข้าพบได้ปกติ</option>
+      <option value="called_ok">📞 โทรติด พูดคุยแล้ว</option>
+      <option value="no_answer">📵 โทรแล้วไม่รับ</option>
+      <option value="no_contact">🚫 ติดต่อไม่ได้</option>
+      <option value="near_tile">🔵 ใกล้ใช้กระเบื้อง</option>
+    </select>
+    <label class="mflbl">หมายเหตุ</label>
+    <textarea class="mftxt" id="logNote" placeholder="รายละเอียด..."></textarea>
+    <div class="mbtns">
+      <button class="mok" onclick="saveLog()">บันทึก ✓</button>
+      <button class="mcancel" onclick="closeModal()">ยกเลิก</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbyI05UBng_UJkuN3v-IVatiIWn9IY4X5iiGHNPMdJxnTHCnPDE69gyDGV9fuTdVgmNm4A/exec';
+
+const ST={
+  normal:    {lbl:'ปกติ',         clr:'#16a34a',bg:'#dcfce7',txt:'#15803d'},
+  overdue:   {lbl:'ค้าง',         clr:'#d97706',bg:'#fef9c3',txt:'#a16207'},
+  no_answer: {lbl:'โทรไม่รับ',   clr:'#ea580c',bg:'#ffedd5',txt:'#c2410c'},
+  no_contact:{lbl:'ติดต่อไม่ได้', clr:'#dc2626',bg:'#fee2e2',txt:'#b91c1c'},
+  urgent:    {lbl:'ใกล้ใช้',     clr:'#2563eb',bg:'#dbeafe',txt:'#1d4ed8'},
+  closed:    {lbl:'ปิดแล้ว',     clr:'#64748b',bg:'#f1f5f9',txt:'#475569'},
+};
+
+let sites=[], nextId=1, map, mkrs=[], cur=null, curEdit=null;
+let fa='all', fs=null, editArea='all', editSort='date', editStat='all';
+let ovArea='all', ovSz='all', ovP='all', ovSort='', ovDir=1;
+let recentF='all';
+
+// ── SHEET API ──
+async function loadFromSheet(){
+  document.getElementById('syncStatus').textContent='⏳ กำลังซิงค์...';
+  try{
+    const r=await fetch(API+'?t='+Date.now());
+    const data=await r.json();
+    if(Array.isArray(data)&&data.length>0){
+      sites=data.map((row,i)=>({
+        id:row.id||i+1,
+        name:row.name||'',
+        owner:row.owner||'',
+        tel:row.tel||'',
+        area:row.area||'',
+        lat:parseFloat(row.lat)||0,
+        lng:parseFloat(row.lng)||0,
+        status:row.status||'normal',
+        visit:row.visit||'',
+        tiledate:row.tiledate||'',
+        est:parseInt(row.est)||0,
+        note:row.note||'',
+        addedDate:row.addedDate||'',
+        editedDate:row.editedDate||'',
+        calls:parseInt(row.calls)||0,
+        hist:row.hist?row.hist.split('|'):[]
+      }));
+      nextId=Math.max(...sites.map(s=>parseInt(s.id)||0))+1;
+    }
+    document.getElementById('syncStatus').textContent='✅ อัปเดตแล้ว '+new Date().toLocaleTimeString('th-TH');
+  }catch(e){
+    document.getElementById('syncStatus').textContent='⚠️ โหลดไม่สำเร็จ ใช้ข้อมูลเดิม';
+  }
+  renderAll();
+}
+
+async function saveToSheet(action, s){
+  try{
+    const payload={action,...s, hist:Array.isArray(s.hist)?s.hist.join('|'):s.hist||''};
+    await fetch(API,{method:'POST',body:JSON.stringify(payload)});
+  }catch(e){console.log('save error',e);}
+}
+
+function renderAll(){
+  updateSb(); renderMarkers(); renderRecentList(); renderEditList(); renderOv();
+  document.getElementById('loading').style.display='none';
+}
+
+// ── NAV ──
+const pinfo={
+  map:{t:'🗺️ แผนที่ไซต์งาน',s:'กดจุดบนแผนที่เพื่อดูข้อมูล'},
+  add:{t:'➕ เพิ่มไซต์ใหม่',s:'บันทึกไซต์งานใหม่ลง Google Sheets'},
+  edit:{t:'✏️ แก้ไขข้อมูลไซต์',s:'เลือกไซต์เพื่อแก้ไขข้อมูล'},
+  overview:{t:'📊 ภาพรวมไซต์',s:'สรุปข้อมูลไซต์งานทั้งหมด'},
+};
+function goto(p,el){
+  document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('.sbi').forEach(x=>x.classList.remove('on'));
+  document.getElementById('page-'+p).classList.add('on');
+  el.classList.add('on');
+  document.getElementById('topTitle').textContent=pinfo[p].t;
+  document.getElementById('topSub').textContent=pinfo[p].s;
+  if(p==='map')setTimeout(()=>map.invalidateSize(),120);
+}
+
+function updateSb(){
+  document.getElementById('sb-t').textContent=sites.length;
+  document.getElementById('sb-u').textContent=sites.filter(s=>s.status==='urgent').length;
+  document.getElementById('sb-o').textContent=sites.filter(s=>s.status==='overdue').length;
+  document.getElementById('sb-n').textContent=sites.filter(s=>s.status==='no_contact').length;
+}
+
+// ── MAP ──
+window.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('topDate').textContent=new Date().toLocaleDateString('th-TH',{year:'numeric',month:'long',day:'numeric'});
+  map=L.map('leaflet-map').setView([11.30,99.54],10);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+  loadFromSheet();
+});
+
+function mkIcon(s){
+  const c=ST[s.status]||ST.normal;
+  return L.divIcon({className:'',html:`<div class="sm" style="background:${c.clr}">${s.name.charAt(0)}</div>`,iconSize:[28,28],iconAnchor:[14,14],popupAnchor:[0,-16]});
+}
+function renderMarkers(){
+  mkrs.forEach(m=>map.removeLayer(m));mkrs=[];
+  sites.forEach(s=>{
+    if(!s.lat||!s.lng)return;
+    if(fa!=='all'&&s.area!==fa)return;
+    if(fs&&s.status!==fs)return;
+    const c=ST[s.status]||ST.normal;
+    const cd=s.tiledate?Math.round((new Date(s.tiledate)-new Date())/86400000):null;
+    const cdH=cd&&cd>0?`<br><span style="color:#2563eb;font-size:11px">⏱ อีก ${cd} วัน</span>`:'';
+    const m=L.marker([s.lat,s.lng],{icon:mkIcon(s)});
+    m.bindPopup(`<div class="pp-name">${s.name}</div><div class="pp-stat" style="color:${c.clr}">● ${c.lbl}</div><div class="pp-det">${s.area} · ${s.est} ตร.ม.${cdH}</div><button class="pp-btn" onclick="openMp(${s.id})">ดูรายละเอียด →</button>`);
+    m.addTo(map);mkrs.push(m);
+  });
+}
+function fArea(a,el){fa=a;fs=null;document.querySelectorAll('#page-map .fbar .fb').forEach(b=>b.classList.remove('on'));el.classList.add('on');renderMarkers();}
+function fStat(s,el){fs=fs===s?null:s;document.querySelectorAll('#page-map .fbar .fb').forEach(b=>b.classList.remove('on'));if(fs)el.classList.add('on');else document.querySelector('#page-map .fbar .fb').classList.add('on');renderMarkers();}
+
+function openMp(id){
+  cur=sites.find(s=>s.id==id);if(!cur)return;
+  document.getElementById('mapHint').style.display='none';
+  const c=ST[cur.status]||ST.normal;
+  document.getElementById('mp-title').textContent=cur.name;
+  const cd=cur.tiledate?Math.round((new Date(cur.tiledate)-new Date())/86400000):null;
+  const cdH=cd&&cd>0?`<div class="irow"><span class="ilbl">นับถอยหลัง</span><span class="ival" style="color:${cd<=3?'#dc2626':'#2563eb'}">${cd<=3?'🔴':'🔵'} อีก ${cd} วัน</span></div>`:'';
+  const callH=cur.calls>0?`<div class="irow"><span class="ilbl">โทรไม่รับ</span><span class="ival" style="color:#dc2626">${cur.calls} ครั้ง</span></div>`:'';
+  const histH=(cur.hist||[]).map(h=>{const[d,...r]=h.split(' — ');return`<div class="hitem">${r.join(' — ')}<div class="hdate">${d}</div></div>`;}).join('');
+  document.getElementById('mp-body').innerHTML=`
+    <div class="chip chip-${cur.status}" style="margin-bottom:10px">● ${c.lbl}</div>
+    <div style="font-size:16px;font-weight:700;margin-bottom:2px">${cur.name}</div>
+    <div style="font-size:12px;color:var(--sub);margin-bottom:12px">${cur.owner} · ${cur.tel||'-'}</div>
+    <div class="irow"><span class="ilbl">อำเภอ</span><span class="ival">${cur.area}</span></div>
+    <div class="irow"><span class="ilbl">พื้นที่คาด</span><span class="ival">${cur.est} ตร.ม.</span></div>
+    <div class="irow"><span class="ilbl">เข้าพบล่าสุด</span><span class="ival">${cur.visit||'-'}</span></div>
+    ${cdH}${callH}
+    <div class="irow"><span class="ilbl">หมายเหตุ</span><span class="ival" style="max-width:155px;word-break:break-word">${cur.note||'-'}</span></div>
+    <div class="hist-ttl">ประวัติ</div>${histH}`;
+  document.getElementById('mpanel').classList.add('open');
+  map.setView([cur.lat,cur.lng],13);
+}
+function closeMp(){document.getElementById('mpanel').classList.remove('open');cur=null;}
+function goNav(){if(cur)window.open(`https://www.google.com/maps/dir/?api=1&destination=${cur.lat},${cur.lng}`,'_blank');}
+
+// LOG
+function openLog(){
+  if(!cur)return;
+  document.getElementById('logSub').textContent=cur.name;
+  document.getElementById('logNote').value='';
+  document.getElementById('logModal').classList.add('open');
+}
+function closeModal(){document.getElementById('logModal').classList.remove('open');}
+async function saveLog(){
+  if(!cur)return;
+  const r=document.getElementById('logRes').value;
+  const n=document.getElementById('logNote').value;
+  const sm={visited:'normal',called_ok:'normal',no_answer:'no_answer',no_contact:'no_contact',near_tile:'urgent'};
+  cur.status=sm[r];
+  if(r==='no_answer')cur.calls=(cur.calls||0)+1;
+  if(cur.calls>=3)cur.status='no_contact';
+  const today=new Date().toISOString().slice(0,10);
+  cur.visit=today;cur.editedDate=today;
+  const lb={visited:'เข้าพบปกติ',called_ok:'โทรติด',no_answer:'โทรไม่รับ',no_contact:'ติดต่อไม่ได้',near_tile:'ใกล้ใช้กระเบื้อง'};
+  const dd=new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short'});
+  if(!Array.isArray(cur.hist))cur.hist=[];
+  cur.hist.unshift(`${dd} — ${lb[r]}${n?' · '+n:''}`);
+  closeModal();
+  await saveToSheet('update',cur);
+  renderAll();openMp(cur.id);
+}
+
+// ADD
+async function addSite(){
+  const name=document.getElementById('a-name').value.trim();
+  const owner=document.getElementById('a-owner').value.trim();
+  const area=document.getElementById('a-area').value;
+  const lat=parseFloat(document.getElementById('a-lat').value);
+  const lng=parseFloat(document.getElementById('a-lng').value);
+  if(!name||!owner||!area||isNaN(lat)||isNaN(lng)){alert('กรุณากรอกข้อมูลที่จำเป็น');return;}
+  const today=new Date().toISOString().slice(0,10);
+  const s={
+    id:nextId++,name,owner,
+    tel:document.getElementById('a-tel').value,
+    area,lat,lng,
+    status:document.getElementById('a-status').value,
+    visit:document.getElementById('a-visit').value||today,
+    tiledate:document.getElementById('a-tiledate').value,
+    est:parseInt(document.getElementById('a-est').value)||0,
+    note:document.getElementById('a-note').value,
+    calls:0,
+    addedDate:today,editedDate:today,
+    hist:[`${new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short'})} — เพิ่มไซต์งานใหม่`]
+  };
+  sites.unshift(s);
+  await saveToSheet('add',s);
+  const ok=document.getElementById('addOk');
+  ok.style.display='block';
+  setTimeout(()=>ok.style.display='none',3000);
+  ['a-name','a-owner','a-tel','a-lat','a-lng','a-est','a-note'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('a-area').value='';
+  document.getElementById('a-visit').value='';
+  document.getElementById('a-tiledate').value='';
+  renderAll();
+}
+function renderRecentList(){
+  let arr=[...sites].sort((a,b)=>b.addedDate.localeCompare(a.addedDate));
+  const today=new Date().toISOString().slice(0,10);
+  if(recentF==='today')arr=arr.filter(s=>s.addedDate===today);
+  else if(recentF==='week'){const w=new Date(Date.now()-7*86400000).toISOString().slice(0,10);arr=arr.filter(s=>s.addedDate>=w);}
+  else if(recentF==='month')arr=arr.filter(s=>s.addedDate&&s.addedDate.slice(0,7)===today.slice(0,7));
+  document.getElementById('recentList').innerHTML=arr.map(s=>`
+    <div class="rc"><div class="rc-name">${s.name}</div><div class="rc-meta">${s.area} · ${s.est} ตร.ม.</div>
+    <div class="rc-row"><span class="chip chip-${s.status}">● ${ST[s.status]?.lbl||s.status}</span><span class="rc-date">${s.addedDate}</span></div></div>`).join('');
+}
+function fRecent(f,el){recentF=f;document.querySelectorAll('#page-add .fbar .fb').forEach(b=>b.classList.remove('on'));el.classList.add('on');renderRecentList();}
+
+// EDIT
+function renderEditList(){
+  const q=(document.getElementById('editSrch')||{}).value||'';
+  let arr=[...sites];
+  if(editArea!=='all')arr=arr.filter(s=>s.area===editArea);
+  if(editStat!=='all')arr=arr.filter(s=>s.status===editStat);
+  if(q)arr=arr.filter(s=>s.name.includes(q)||s.owner.includes(q));
+  if(editSort==='date')arr.sort((a,b)=>b.editedDate.localeCompare(a.editedDate));
+  else arr.sort((a,b)=>a.name.localeCompare(b.name,'th'));
+  document.getElementById('editCount').textContent=`ทั้งหมด ${arr.length} ไซต์`;
+  document.getElementById('editList').innerHTML=arr.map(s=>`
+    <div class="ec ${curEdit&&curEdit.id==s.id?'sel':''}" onclick="selEdit(${s.id})">
+      <div style="font-size:12px;font-weight:600;margin-bottom:1px">${s.name}</div>
+      <div style="font-size:11px;color:var(--sub);margin-bottom:4px">${s.owner} · ${s.area}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="chip chip-${s.status}">● ${ST[s.status]?.lbl||s.status}</span>
+        <span style="font-size:10px;color:var(--sub)">${s.editedDate}</span>
+      </div>
+    </div>`).join('');
+}
+function fEditArea(a,el){
+  editArea=a;
+  document.querySelectorAll('#page-edit .fbar .fb[onclick*="fEditArea"]').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');renderEditList();
+}
+function fEditStat(s,el){
+  editStat=s;
+  document.querySelectorAll('#page-edit .fbar .fb[onclick*="fEditStat"]').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');renderEditList();
+}
+function setEditSort(s,el){
+  editSort=s;
+  document.querySelectorAll('#page-edit .fbar .fb[onclick*="setEditSort"]').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');renderEditList();
+}
+function selEdit(id){
+  curEdit=sites.find(s=>s.id==id);if(!curEdit)return;
+  renderEditList();
+  document.getElementById('noSel').style.display='none';
+  document.getElementById('editFormWrap').style.display='block';
+  document.getElementById('ef-title').textContent='แก้ไข: '+curEdit.name;
+  document.getElementById('ef-chip').className='chip chip-'+curEdit.status;
+  document.getElementById('ef-chip').textContent='● '+(ST[curEdit.status]?.lbl||curEdit.status);
+  ['name','owner','tel','lat','lng','visit','tiledate','est','note'].forEach(f=>{
+    const el=document.getElementById('e-'+f);
+    if(el)el.value=curEdit[f]||'';
+  });
+  document.getElementById('e-area').value=curEdit.area;
+  document.getElementById('e-status').value=curEdit.status;
+  document.getElementById('e-hist').innerHTML=(curEdit.hist||[]).map(h=>{const[d,...r]=h.split(' — ');return`<div class="hitem">${r.join(' — ')}<div class="hdate">${d}</div></div>`;}).join('');
+}
+function cancelEdit(){curEdit=null;document.getElementById('noSel').style.display='flex';document.getElementById('editFormWrap').style.display='none';renderEditList();}
+async function deleteSite(){
+  if(!curEdit)return;
+  if(!confirm(`⚠️ ยืนยันลบไซต์ "${curEdit.name}" ?\n\nข้อมูลจะถูกลบออกจากระบบถาวร`))return;
+  await saveToSheet('delete',{id:curEdit.id});
+  sites=sites.filter(s=>s.id!=curEdit.id);
+  cancelEdit();
+  renderAll();
+  alert('🗑️ ลบไซต์งานสำเร็จแล้ว');
+}
+async function saveEdit(){
+  if(!curEdit)return;
+  ['name','owner','tel','lat','lng','visit','tiledate','est','note'].forEach(f=>{
+    const el=document.getElementById('e-'+f);
+    if(el)curEdit[f]=f==='lat'||f==='lng'?parseFloat(el.value):f==='est'?parseInt(el.value)||0:el.value;
+  });
+  curEdit.area=document.getElementById('e-area').value;
+  curEdit.status=document.getElementById('e-status').value;
+  curEdit.editedDate=new Date().toISOString().slice(0,10);
+  const dd=new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short'});
+  if(!Array.isArray(curEdit.hist))curEdit.hist=[];
+  curEdit.hist.unshift(`${dd} — แก้ไขข้อมูล`);
+  await saveToSheet('update',curEdit);
+  renderAll();selEdit(curEdit.id);
+  alert('✅ บันทึกการแก้ไขสำเร็จ');
+}
+
+// OVERVIEW
+function renderOv(){
+  let arr=[...sites];
+  const q=(document.getElementById('ovSrch')||{}).value||'';
+  const today=new Date().toISOString().slice(0,10);
+  if(q)arr=arr.filter(s=>s.name.includes(q)||s.owner.includes(q));
+  if(ovArea!=='all')arr=arr.filter(s=>s.area===ovArea);
+  if(ovSz==='xs')arr=arr.filter(s=>s.est<100);
+  else if(ovSz==='sm')arr=arr.filter(s=>s.est>=100&&s.est<=300);
+  else if(ovSz==='lg')arr=arr.filter(s=>s.est>300);
+  if(ovP==='day')arr=arr.filter(s=>s.visit===today);
+  else if(ovP==='month')arr=arr.filter(s=>s.visit&&s.visit.slice(0,7)===today.slice(0,7));
+  else if(ovP==='year')arr=arr.filter(s=>s.visit&&s.visit.slice(0,4)===today.slice(0,4));
+  if(ovSort)arr.sort((a,b)=>{let va=ovSort==='est'?a.est:a[ovSort]||'',vb=ovSort==='est'?b.est:b[ovSort]||'';return va<vb?-ovDir:va>vb?ovDir:0;});
+  const tot=arr.reduce((s,x)=>s+x.est,0);
+  document.getElementById('ovCards').innerHTML=`
+    <div class="ovc"><div class="ovc-num" style="color:var(--gold)">${arr.length}</div><div class="ovc-lbl">ไซต์ทั้งหมด</div></div>
+    <div class="ovc"><div class="ovc-num" style="color:#2563eb">${arr.filter(s=>s.status==='urgent').length}</div><div class="ovc-lbl">ใกล้ใช้กระเบื้อง</div></div>
+    <div class="ovc"><div class="ovc-num" style="color:#dc2626">${arr.filter(s=>s.status==='no_contact'||s.status==='no_answer').length}</div><div class="ovc-lbl">ติดต่อมีปัญหา</div></div>
+    <div class="ovc"><div class="ovc-num" style="color:#16a34a">${tot.toLocaleString()}</div><div class="ovc-lbl">ตร.ม. รวมทั้งหมด</div></div>`;
+  function szB(e){return e<100?'<span class="sz-xs">&lt;100</span>':e<=300?'<span class="sz-sm">100-300</span>':'<span class="sz-lg">&gt;300</span>';}
+  document.getElementById('ovTbl').innerHTML=arr.map(s=>`
+    <tr><td>${s.area}</td><td>${s.visit||'-'}</td><td style="font-weight:600">${s.name}</td><td>${s.owner}</td>
+    <td>${s.est} ${szB(s.est)}</td><td>${s.tiledate||'-'}</td>
+    <td><span class="chip chip-${s.status}">● ${ST[s.status]?.lbl||s.status}</span></td></tr>`).join('');
+}
+function fOvP(p,el){ovP=p;el.closest('.fbar').querySelectorAll('.fb').forEach(b=>{if(b.getAttribute('onclick')?.includes('fOvP'))b.classList.remove('on')});el.classList.add('on');renderOv();}
+function fOvA(a,el){ovArea=a;el.closest('.fbar').querySelectorAll('.fb').forEach(b=>{if(b.getAttribute('onclick')?.includes('fOvA'))b.classList.remove('on')});el.classList.add('on');renderOv();}
+function fOvSz(s,el){ovSz=s;el.closest('.fbar').querySelectorAll('.fb').forEach(b=>{if(b.getAttribute('onclick')?.includes('fOvSz'))b.classList.remove('on')});el.classList.add('on');renderOv();}
+function sortOv(col){if(ovSort===col)ovDir*=-1;else{ovSort=col;ovDir=1;}renderOv();}
+</script>
+</body>
+</html>
